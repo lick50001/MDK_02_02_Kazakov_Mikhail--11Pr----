@@ -23,7 +23,7 @@ namespace APIGigaChatImage
 
             while (true)
             {
-                Console.Write("\nЗапрос на генерацию изображения (или exit для выхода): ");
+                Console.Write("\nЗапрос на генерацию изображения: ");
                 string prompt = Console.ReadLine();
 
                 if (string.IsNullOrWhiteSpace(prompt))
