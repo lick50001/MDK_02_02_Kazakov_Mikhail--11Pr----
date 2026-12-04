@@ -4,14 +4,14 @@ namespace APIGigaChatImage.Models
 {
     public class Request
     {
-        public string model { get; set; } = string.Empty;
-        public List<Message> messages { get; set; } = new();
-        public string function_call { get; set; } = "auto";
+        public string model { get; set; }
+        public List<Message> messages { get; set; }
+        public string function_call { get; set; }
 
         public class Message
         {
-            public string role { get; set; } = string.Empty;
-            public string content { get; set; } = string.Empty;
+            public string role { get; set; }
+            public string content { get; set; }
         }
     }
 }

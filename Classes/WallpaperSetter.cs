@@ -19,12 +19,21 @@ namespace APIGigaChatImage.Classes
 
         public static void SetWallpaper(string imagePath)
         {
-            SystemParametersInfo(
-                SPI_SETDESKWALLPAPER,
-                0,
-                imagePath,
-                SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE
-            );
+            try
+            {
+                SystemParametersInfo(
+                    SPI_SETDESKWALLPAPER,
+                    0,
+                    imagePath,
+                    SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE
+                );
+
+                Console.WriteLine($"Обои установлены: {imagePath}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Ошибка: {ex.Message}");
+            }
         }
     }
 }
