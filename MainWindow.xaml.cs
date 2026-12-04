@@ -1,112 +1,216 @@
-﻿using System;
+﻿using APIGigaChatImage.Classes;
+using APIGigaChatImage.Models.Response;
+using Newtonsoft.Json;
 using System.IO;
+using System.Net.Http;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media.Imaging;
-using APIGigaChatImage.Classes;
 
-namespace APIGigaChatImage
+namespace WPF
 {
+    /// <summary>
+    /// Interaction logic for MainWindow.xaml
+    /// </summary>
     public partial class MainWindow : Window
     {
         private static string ClientId = "01a23770-7a6a-7b60-9c20-c7dfb9e9b841";
-        private static string AuthorizationKey = "MDFhMjM3NzAtN2E2YS03YjYwLTljMjAtYzdkZmI5ZTliODQxOjk5NWY0NzBlLWVhNDItNDNjMC04ZmVhLTU4NWQ5NDZjYjNiNA==";
-        private string? _lastImagePath;
+        private static string AuthorisationKey = "MDFhMjM3NzAtN2E2YS03YjYwLTljMjAtYzdkZmI5ZTliODQxOjk5NWY0NzBlLWVhNDItNDNjMC04ZmVhLTU4NWQ5NDZjYjNiNA==";
 
         public MainWindow()
         {
             InitializeComponent();
         }
 
-        private async void GenerateButton_Click(object sender, RoutedEventArgs e)
+        private async void Generate(object sender, RoutedEventArgs e)
         {
-            string basePrompt = PromptTextBox.Text.Trim();
-            if (string.IsNullOrWhiteSpace(basePrompt))
+            if (string.IsNullOrEmpty(tbPrompt.Text))
             {
-                MessageBox.Show("Введите описание изображения.", "Внимание", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Введите описание!");
                 return;
             }
-
-            string style = (StyleComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Реализм";
-            string palette = (PaletteComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Яркая";
-            string ratio = (AspectRatioComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "16:9";
-
-            string fullPrompt = $"Нарисуй: {basePrompt}. Стиль: {style}. Цветовая палитра: {palette}. Соотношение сторон: {ratio}.";
-
-            try
+            else if (cbStyle.SelectedItem == null)
             {
-                GenerateButton.IsEnabled = false;
-                SetWallpaperButton.IsEnabled = false;
-                StatusTextBlock.Text = "Получение токена GigaChat...";
-
-                string? token = await GigaChatImageService.GetToken(ClientId, AuthorizationKey);
-                if (string.IsNullOrEmpty(token))
-                {
-                    StatusTextBlock.Text = "Ошибка авторизации.";
-                    MessageBox.Show("Не удалось получить токен. Проверьте ClientId и AuthorizationKey.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-
-                StatusTextBlock.Text = "Генерация изображения...";
-                string? fileId = await GigaChatImageService.GenerateImage(token, fullPrompt);
-                if (string.IsNullOrEmpty(fileId))
-                {
-                    StatusTextBlock.Text = "Модель не вернула изображение.";
-                    MessageBox.Show("Не удалось сгенерировать изображение.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                StatusTextBlock.Text = "Скачивание изображения...";
-                string fileName = $"wallpaper_{DateTime.Now:yyyyMMdd_HHmmss}.jpg";
-                string? savedPath = await GigaChatImageService.DownloadImage(token, fileId, fileName);
-
-                if (string.IsNullOrEmpty(savedPath) || !File.Exists(savedPath))
-                {
-                    StatusTextBlock.Text = "Ошибка скачивания.";
-                    MessageBox.Show("Не удалось скачать изображение.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-
-                _lastImagePath = savedPath;
-                var bitmap = new BitmapImage();
-                bitmap.BeginInit();
-                bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.UriSource = new Uri(savedPath);
-                bitmap.EndInit();
-                PreviewImage.Source = bitmap;
-
-                SetWallpaperButton.IsEnabled = true;
-                StatusTextBlock.Text = $"Изображение сохранено: {savedPath}";
+                MessageBox.Show("Выберите стиль!");
+                return;
             }
-            catch (Exception ex)
+            else if (cbPalitra.SelectedItem == null)
             {
-                StatusTextBlock.Text = "Произошла ошибка.";
-                MessageBox.Show($"Ошибка: {ex.Message}", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Выберите палитру!");
+                return;
             }
-            finally
+            else if (cbAspect.SelectedItem == null)
             {
-                GenerateButton.IsEnabled = true;
+                MessageBox.Show("Выберите формат изображения!");
+                return;
+            }
+            else
+            {
+                string style = ((ComboBoxItem)cbStyle.SelectedItem).Content.ToString();
+                string palitra = ((ComboBoxItem)cbPalitra.SelectedItem).Content.ToString();
+                string aspect = ((ComboBoxItem)cbAspect.SelectedItem).Content.ToString();
+
+                string prompt = $"{tbPrompt.Text}. Стиль: {style}. Цветовая палитра: {palitra}. Формат изображения: {aspect}.";
+
+                btnGenerate.IsEnabled = false;
+                btnGenerate.Content = "Подождите...";
+
+                try
+                {
+                    string token = await GetToken(ClientId, AuthorisationKey);
+
+                    btnGenerate.Content = "Рисуем...";
+                    string fileId = await GenerateImage(token, prompt);
+
+                    btnGenerate.Content = "Скачиваем...";
+                    string filePath = await DownloadImage(token, fileId);
+
+                    if (filePath != null)
+                    {
+                        WallpaperSetter.SetWallpaper(filePath);
+                        MessageBox.Show($"Картинка сохранена и установлена на рабочий стол.");
+                        btnGenerate.IsEnabled = true;
+                        btnGenerate.Content = "Сгенерировать";
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Ошибка: {ex.Message}");
+                }
             }
         }
 
-        private void SetWallpaperButton_Click(object sender, RoutedEventArgs e)
+        public static async Task<string> GetToken(string rqUID, string bearer)
         {
-            if (string.IsNullOrEmpty(_lastImagePath) || !File.Exists(_lastImagePath))
-            {
-                MessageBox.Show("Сначала сгенерируйте изображение.", "Внимание", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
+            string ReturnToken = null;
+            string Url = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth";
 
-            try
+            using (HttpClientHandler Handler = new HttpClientHandler())
             {
-                WallpaperSetter.SetWallpaper(_lastImagePath);
-                StatusTextBlock.Text = "Обои рабочего стола успешно установлены.";
-                MessageBox.Show("Изображение установлено в качестве обоев рабочего стола.", "Готово", MessageBoxButton.OK, MessageBoxImage.Information);
+                Handler.ServerCertificateCustomValidationCallback = (message, cert, chain, sslPolicyErrors) => true;
+
+                using (HttpClient Client = new HttpClient(Handler))
+                {
+                    HttpRequestMessage Request = new HttpRequestMessage(HttpMethod.Post, Url);
+
+                    Request.Headers.Add("Accept", "application/json");
+                    Request.Headers.Add("RqUID", rqUID);
+                    Request.Headers.Add("Authorization", $"Bearer {bearer}");
+
+                    var Data = new List<KeyValuePair<string, string>>
+                    {
+                        new KeyValuePair<string, string>("scope", "GIGACHAT_API_PERS")
+                    };
+
+                    Request.Content = new FormUrlEncodedContent(Data);
+
+                    HttpResponseMessage Response = await Client.SendAsync(Request);
+
+                    if (Response.IsSuccessStatusCode)
+                    {
+                        string ResponseContent = await Response.Content.ReadAsStringAsync();
+                        ResponseToken Token = JsonConvert.DeserializeObject<ResponseToken>(ResponseContent);
+                        ReturnToken = Token.access_token;
+                    }
+                }
             }
-            catch (Exception ex)
+            return ReturnToken;
+        }
+
+        public static async Task<string> GenerateImage(string token, string prompt)
+        {
+            string Url = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions";
+
+            using (HttpClientHandler Handler = new HttpClientHandler())
             {
-                MessageBox.Show($"Ошибка при установке обоев: {ex.Message}", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+                Handler.ServerCertificateCustomValidationCallback = (message, cert, chain, sslPolicyErrors) => true;
+
+                using (HttpClient Client = new HttpClient(Handler))
+                {
+                    HttpRequestMessage Request = new HttpRequestMessage(HttpMethod.Post, Url);
+
+                    Request.Headers.Add("Accept", "application/json");
+                    Request.Headers.Add("Authorization", $"Bearer {token}");
+
+                    var data = new
+                    {
+                        model = "GigaChat",
+                        messages = new[]
+                        {
+                            new { role = "system", content = "Ты — художник. Твоя задача — генерировать изображения по запросу пользователя." },
+                            new { role = "user", content = prompt }
+                        },
+                        function_call = "auto"
+                    };
+
+                    string JsonContent = JsonConvert.SerializeObject(data);
+
+                    Request.Content = new StringContent(JsonContent, Encoding.UTF8, "application/json");
+
+                    HttpResponseMessage Response = await Client.SendAsync(Request);
+
+                    string ResponseContent = await Response.Content.ReadAsStringAsync();
+
+                    if (Response.IsSuccessStatusCode)
+                    {
+                        Console.WriteLine("\n[Ответ от GigaChat]: " + ResponseContent + "\n");
+
+                        Match match = Regex.Match(ResponseContent, @"<img\s+src=\\?""([^\\""]+)");
+
+                        if (match.Success)
+                        {
+                            return match.Groups[1].Value;
+                        }
+                        else
+                        {
+                            Console.WriteLine(ResponseContent);
+                            return null;
+                        }
+                    }
+                    else
+                    {
+                        Console.WriteLine($"Ошибка HTTP: {Response.StatusCode}");
+                        return null;
+                    }
+                }
             }
+        }
+
+        public static async Task<string> DownloadImage(string token, string fileId)
+        {
+            string Url = $"https://gigachat.devices.sberbank.ru/api/v1/files/{fileId}/content";
+
+            using (HttpClientHandler Handler = new HttpClientHandler())
+            {
+                Handler.ServerCertificateCustomValidationCallback = (message, cert, chain, sslPolicyErrors) => true;
+
+                using (HttpClient Client = new HttpClient(Handler))
+                {
+                    HttpRequestMessage Request = new HttpRequestMessage(HttpMethod.Get, Url);
+
+                    Request.Headers.Add("Accept", "application/jpg");
+                    Request.Headers.Add("Authorization", $"Bearer {token}");
+
+                    HttpResponseMessage Response = await Client.SendAsync(Request);
+
+                    if (Response.IsSuccessStatusCode)
+                    {
+                        byte[] imgByte = await Response.Content.ReadAsByteArrayAsync();
+
+                        string fileName = fileId + ".jpg";
+
+                        string desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+                        string fullPath = Path.Combine(desktopPath, fileName);
+
+                        File.WriteAllBytes(fullPath, imgByte);
+
+                        return fullPath;
+                    }
+                }
+            }
+            return null;
         }
     }
 }
